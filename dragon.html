@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dragón Seguidor</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { width: 100vw; height: 100vh; overflow: hidden; background: radial-gradient(circle at top, #1c2233, #05070f); cursor: crosshair; perspective: 1600px; }
+        .dragon-segment {
+            position: absolute;
+            width: 24px;
+            height: 24px;
+            border-radius: 8px;
+            background: linear-gradient(145deg, #eaebd3 0%, #c8c3b1 100%);
+            border: 2px solid #f8f6e8;
+            box-shadow: inset 0 0 5px rgba(0,0,0,0.25), 0 0 14px rgba(255,255,255,0.15);
+            transform-style: preserve-3d;
+            transform: translate(-50%, -50%) translateZ(0px);
+            pointer-events: none;
+            z-index: 100;
+        }
+        .dragon-segment:not(.head)::before {
+            content: '';
+            position: absolute;
+            width: 18px;
+            height: 3px;
+            background: #aea999;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) rotate(10deg);
+            box-shadow: 0 8px 0 #aea999, 0 -8px 0 #aea999;
+            border-radius: 2px;
+        }
+        .head {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            background: radial-gradient(circle farthest-side at 35% 35%, #fefbf0 0%, #c6bfaa 95%);
+            border: 2px solid #fff;
+            box-shadow: inset 0 0 8px rgba(0,0,0,0.22), 0 0 25px rgba(255,255,255,0.2);
+        }
+        .head::before,
+        .head::after {
+            content: '';
+            position: absolute;
+            width: 16px;
+            height: 8px;
+            background: #eee7d7;
+            border: 2px solid #f5f1e3;
+            border-radius: 5px 5px 0 0;
+            top: -6px;
+        }
+        .head::before { left: 8px; transform: rotate(-20deg); }
+        .head::after { right: 8px; transform: rotate(20deg); }
+        .head .eye {
+            position: absolute;
+            width: 6px;
+            height: 6px;
+            background: #222;
+            border-radius: 50%;
+            top: 50%;
+            transform: translateY(-50%);
+        }
+        .firework-particle {
+            position: absolute;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            pointer-events: none;
+            transform: translate(-50%, -50%);
+            mix-blend-mode: screen;
+            box-shadow: 0 0 8px 2px rgba(255,255,255,0.9);
+        }
+        .neon-text {
+            position: absolute;
+            top: 12%;
+            left: 50%;
+            transform: translateX(-50%);
+            font-family: 'Segoe UI', Roboto, 'Yu Gothic', sans-serif;
+            font-size: 88px;
+            color: #f2f2ff;
+            text-shadow:
+                0 0 6px #85f,
+                0 0 10px #5af,
+                0 0 24px #5af,
+                0 0 42px #4c8,
+                0 0 120px rgba(93, 237, 255, 0.7);
+            letter-spacing: 0.2em;
+            mix-blend-mode: screen;
+            animation: pulseNeon 2.5s ease-in-out infinite;
+            z-index: 50;
+            pointer-events: none;
+        }
+        .neon-text.blink {
+            animation: blinkNeon 0.2s ease-in-out infinite;
+            text-shadow:
+                0 0 12px #7ff,
+                0 0 26px #4df,
+                0 0 48px #32cff,
+                0 0 72px #44ddff,
+                0 0 160px rgba(145, 249, 255, 0.8);
+        }
+
+        @keyframes blinkNeon {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.2; }
+        }
+        .neon-text.off {
+            opacity: 0.08;
+            text-shadow: none;
+            color: rgba(220, 226, 255, 0.25);
+            animation: none;
+        }
+        .neon-text.red {
+            color: #ff4f4f;
+            text-shadow:
+                0 0 6px #ff4f4f,
+                0 0 14px #ff2d2d,
+                0 0 24px #ff1a1a,
+                0 0 48px #ff0000,
+                0 0 100px rgba(255, 70, 70, 0.7);
+        }
+
+        .collectible {
+            position: absolute;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            border: 2px solid white;
+            box-shadow: 0 0 10px rgba(255,255,255,0.9), inset 0 0 4px rgba(255,255,255,0.8);
+            pointer-events: none;
+            transform: translate(-50%, -50%);
+            z-index: 80;
+        }
+
+        .collectible.purple { background: #c18bff; box-shadow: 0 0 12px #b37bff; }
+        .collectible.green { background: #7fff8f; box-shadow: 0 0 12px #70ff8d; }
+        .collectible.white { background: #ffffff; box-shadow: 0 0 12px #f8f8ff; }
+        .collectible.red { background: #ff6d6d; box-shadow: 0 0 12px #ff4f4f; }
+
+        .score-counter {
+            position: absolute;
+            top: 14px;
+            right: 18px;
+            font-family: 'Segoe UI', Roboto, 'Yu Gothic', sans-serif;
+            font-size: 20px;
+            color: #e8f8ff;
+            text-shadow: 0 0 8px rgba(50, 165, 255, 0.7);
+            padding: 6px 10px;
+            border: 2px solid rgba(126, 222, 255, 0.55);
+            border-radius: 8px;
+            background: rgba(2, 7, 19, 0.45);
+            z-index: 1000;
+            pointer-events: none;
+        }
+        .message-box {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-family: 'Segoe UI', Roboto, 'Yu Gothic', sans-serif;
+            font-size: 28px;
+            color: #fff;
+            background: rgba(20, 20, 36, 0.8);
+            border: 2px solid #69e1ff;
+            border-radius: 14px;
+            padding: 16px 20px;
+            box-shadow: 0 0 20px rgba(20,220,255,0.5);
+            z-index: 1100;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.35s ease-in-out;
+        }
+        .message-box.show {
+            opacity: 1;
+        }
+
+        .final-message {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            display: none;
+            z-index: 3000;
+            padding: 18px 30px;
+            border: 2px solid #ff4ff4;
+            border-radius: 14px;
+            background: rgba(15, 3, 29, 0.8);
+            color: #fff;
+            text-align: center;
+            font-family: 'Yu Gothic', 'Segoe UI', sans-serif;
+            font-size: 26px;
+            letter-spacing: 0.12em;
+            text-shadow: 0 0 5px #ff52f6, 0 0 10px #ff52f6, 0 0 16px #ff44ff;
+            box-shadow: 0 0 35px rgba(255, 0, 239, 0.8);
+            backdrop-filter: blur(4px);
+            border-image: linear-gradient(45deg, #ff3cf8, #fc4ff5, #ffc7ff) 1;
+        }
+        .final-message.show {
+            display: block;
+            animation: neonBlink 1.2s ease-in-out infinite;
+        }
+
+        @keyframes neonBlink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        .pause-menu {
+            position: absolute;
+            width: 320px;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(8, 12, 38, 0.95);
+            border: 2px solid #7fbfff;
+            border-radius: 14px;
+            box-shadow: 0 0 25px rgba(3, 125, 204, 0.7);
+            z-index: 2000;
+            padding: 14px;
+            text-align: center;
+            display: none;
+            color: #e7f5ff;
+            font-family: 'Segoe UI', Roboto, 'Yu Gothic', sans-serif;
+        }
+        .pause-menu.show { display: block; }
+        .pause-menu h2 { margin: 0 0 10px; font-size: 22px; }
+        .pause-menu button {
+            width: calc(100% - 12px);
+            margin: 6px;
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #b8e8ff;
+            background: linear-gradient(145deg, #4e8ecb 0%, #273d78 100%);
+            color: #fff;
+            font-size: 15px;
+            cursor: pointer;
+        }
+        .pause-menu button:hover {
+            background: linear-gradient(145deg, #6dabed 0%, #3f5ea9 100%);
+        }
+
+        .body-purple .dragon-segment {
+            background: linear-gradient(145deg, #b276ff 0%, #8841f0 100%);
+            border-color: #d8afff;
+            box-shadow: inset 0 0 5px rgba(100,48,172,.5), 0 0 16px rgba(160,90,255,0.5);
+        }
+        .body-green .dragon-segment {
+            background: linear-gradient(145deg, #a5ff8b 0%, #3aac3f 100%);
+            border-color: #ceffc6;
+            box-shadow: inset 0 0 5px rgba(46,95,30,.5), 0 0 16px rgba(60,220,70,0.5);
+        }
+        .body-white .dragon-segment {
+            background: linear-gradient(145deg, #f7f9ff 0%, #dadff0 100%);
+            border-color: #ffffff;
+            box-shadow: inset 0 0 5px rgba(100,120,150,.25), 0 0 14px rgba(255,255,255,0.6);
+        }
+        .body-red .dragon-segment {
+            background: linear-gradient(145deg, #ffaca4 0%, #ff4f4f 100%);
+            border-color: #ffbfba;
+            box-shadow: inset 0 0 5px rgba(170,50,50,.5), 0 0 16px rgba(255,100,100,0.5);
+        }
+
+        .body-purple .neon-text,
+        .body-green .neon-text,
+        .body-white .neon-text {
+            animation: pulseNeon 2.5s ease-in-out infinite;
+        }
+
+        .body-purple .neon-text,
+        .body-purple .neon-text.blink {
+            color: #d7b0ff;
+            text-shadow: 0 0 8px #dbb3ff, 0 0 26px #a357ff, 0 0 48px #7c2fff, 0 0 82px rgba(104, 80, 250, 0.75);
+        }
+        .body-green .neon-text,
+        .body-green .neon-text.blink {
+            color: #b6ffb5;
+            text-shadow: 0 0 8px #b8ffb1, 0 0 26px #4de667, 0 0 48px #40ba45, 0 0 82px rgba(110, 255, 157, 0.65);
+        }
+        .body-white .neon-text,
+        .body-white .neon-text.blink {
+            color: #fcfefe;
+            text-shadow: 0 0 8px #f9faff, 0 0 26px #ebf8ff, 0 0 48px #cbe7fe, 0 0 82px rgba(244, 255, 255, 0.66);
+        }
+
+        @keyframes pulseNeon {
+            0%, 100% { text-shadow: 0 0 5px #7ff,0 0 12px #4df,0 0 28px #4ae,0 0 48px #30f,0 0 90px rgba(83,235,255,0.54); color: #f6fbff; }
+            50% { text-shadow: 0 0 16px #99f,0 0 28px #5df,0 0 38px #46e,0 0 65px #32ddf,0 0 140px rgba(98,245,255,0.8); color: #eef9ff; }
+        }
+        .head .eye.left { left: 12px; }
+        .head .eye.right { right: 12px; }
+    </style>
+</head>
+<body>
+    <div class="neon-text">ドラゴン</div>
+    <div class="score-counter" id="scoreCounter">Puntos: 0</div>
+    <div class="message-box" id="messageBox" style="display:none;">¡Felicidades! Has obtenido 100 puntos</div>
+    <div class="final-message" id="finalMessage">Gracias por jugar</div>
+    <div class="pause-menu" id="pauseMenu">
+        <h2>Juego en pausa</h2>
+        <button id="btnContinue">Continuar</button>
+        <button id="btnRestart">Reiniciar</button>
+        <button id="btnQuit">Terminar</button>
+    </div>
+<script>
+    const segmentCount = 18;
+    const segments = [];
+    const target = { x: window.innerWidth / 2, y: window.innerHeight / 2, z: 0 };
+    let time = 0;
+
+    const bodyEl = document.body;
+    let paused = false;
+    let rafId = null;
+
+    function createDragon() {
+        for (let i = 0; i < segmentCount; i++) {
+            const el = document.createElement('div');
+            el.className = 'dragon-segment' + (i === 0 ? ' head' : '');
+            const factor = 1 - i / segmentCount;
+            el.style.opacity = 0.45 + factor * 0.55;
+            const size = 10 + (1 - factor) * 30;
+            el.style.width = size + 'px';
+            el.style.height = size + 'px';
+
+            if (i === 0) {
+                const eyeLeft = document.createElement('span');
+                eyeLeft.className = 'eye left';
+                const eyeRight = document.createElement('span');
+                eyeRight.className = 'eye right';
+                el.appendChild(eyeLeft);
+                el.appendChild(eyeRight);
+            }
+
+            bodyEl.appendChild(el);
+            segments.push({ x: target.x, y: target.y, el });
+        }
+    }
+
+    function updateTarget(e) {
+        target.x = e.clientX;
+        target.y = e.clientY;
+    }
+
+    function animate() {
+        if (paused) {
+            rafId = null;
+            return;
+        }
+        let prevX = target.x;
+        let prevY = target.y;
+        let prevZ = target.z;
+        time += 0.05;
+
+        segments.forEach((seg, index) => {
+            const dx = prevX - seg.x;
+            const dy = prevY - seg.y;
+            const dzTarget = 120 * Math.sin(time + index * 0.3);
+            seg.z += (dzTarget - seg.z) * 0.08;
+            seg.x += dx * 0.24;
+            seg.y += dy * 0.24;
+
+            const skew = (seg.z / 130) * 20;
+            const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+            const scale = 1 + seg.z / 400;
+
+            seg.el.style.left = seg.x + 'px';
+            seg.el.style.top = seg.y + 'px';
+            seg.el.style.transform = `translate(-50%, -50%) translateZ(${seg.z}px) rotate(${angle}deg) scale(${scale}) skewY(${skew}deg)`;
+
+            const opacity = 0.3 + (1 - index / segmentCount) * 0.7;
+            seg.el.style.opacity = opacity;
+
+            prevX = seg.x;
+            prevY = seg.y;
+            prevZ = seg.z;
+        });
+
+        const neon = document.querySelector('.neon-text');
+        const neonRect = neon.getBoundingClientRect();
+        const head = segments[0];
+        const centerX = neonRect.left + neonRect.width / 2;
+        const centerY = neonRect.top + neonRect.height / 2;
+        const distance = Math.hypot(head.x - centerX, head.y - centerY);
+        if (distance < 160) {
+            neon.classList.add('blink');
+        } else {
+            neon.classList.remove('blink');
+        }
+
+        if (collectible) {
+            const distCollect = Math.hypot(head.x - collectible.x, head.y - collectible.y);
+            if (distCollect < 36) {
+                setDragonColor(collectible.color);
+                if (collectible.color === 'red') {
+                    neonRed = true;
+                    neon.classList.add('red');
+                } else {
+                    neonRed = false;
+                    neon.classList.remove('red');
+                }
+                score += 1;
+                document.getElementById('scoreCounter').innerText = `Puntos: ${score}`;
+                if (score >= 100) {
+                    const msg = document.getElementById('messageBox');
+                    msg.textContent = '¡Felicidades! Has obtenido 100 puntos';
+                    msg.classList.add('show');
+                    setTimeout(() => {
+                        msg.classList.remove('show');
+                    }, 4000);
+                }
+                clearCollectible();
+                setTimeout(spawnCollectible, 500);
+            }
+        }
+
+        rafId = requestAnimationFrame(animate);
+    }
+
+    window.addEventListener('mousemove', updateTarget);
+    window.addEventListener('resize', () => {
+        target.x = window.innerWidth / 2;
+        target.y = window.innerHeight / 2;
+    });
+
+    function createFirework(x, y) {
+        const particles = [];
+        const count = 30 + Math.floor(Math.random() * 20);
+        const colors = ['#ff3c4f', '#ff7f50', '#ffeb3b', '#86e4ff', '#8a2be2'];
+        for (let i = 0; i < count; i++) {
+            const particle = document.createElement('div');
+            particle.className = 'firework-particle';
+            particle.style.left = x + 'px';
+            particle.style.top = y + 'px';
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 2 + Math.random() * 4;
+            const vx = Math.cos(angle) * speed;
+            const vy = Math.sin(angle) * speed;
+            particle.style.background = colors[Math.floor(Math.random() * colors.length)];
+            bodyEl.appendChild(particle);
+            particles.push({ el: particle, x, y, vx, vy, life: 60 + Math.floor(Math.random() * 40) });
+        }
+
+        function animateParticles() {
+            particles.forEach((p, idx) => {
+                if (p.life <= 0) {
+                    p.el.remove();
+                    particles.splice(idx, 1);
+                    return;
+                }
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.08;
+                p.life -= 1;
+                const alpha = Math.max(0, p.life / 90);
+                p.el.style.left = p.x + 'px';
+                p.el.style.top = p.y + 'px';
+                p.el.style.opacity = alpha;
+                p.el.style.transform = `translate(-50%, -50%) scale(${0.6 + alpha * 0.9})`;
+            });
+            if (particles.length > 0) requestAnimationFrame(animateParticles);
+        }
+        animateParticles();
+    }
+
+    let neonEnabled = true;
+    let neonRed = false;
+    let colors = ['purple', 'green', 'white'];
+    let colorIndex = 0;
+
+    let collectible = null;
+    let collectibleColor = null;
+    let score = 0;
+    const collectibleColors = ['purple', 'green', 'white', 'red'];
+
+    function setDragonColor(colorName) {
+        const b = document.body;
+        b.classList.remove('body-purple', 'body-green', 'body-white', 'body-red');
+        b.classList.add(`body-${colorName}`);
+    }
+
+    function spawnCollectible() {
+        if (collectible) return;
+        collectibleColor = collectibleColors[Math.floor(Math.random() * collectibleColors.length)];
+        const x = 80 + Math.random() * (window.innerWidth - 160);
+        const y = 150 + Math.random() * (window.innerHeight - 240);
+
+        const el = document.createElement('div');
+        el.className = `collectible ${collectibleColor}`;
+        el.style.left = `${x}px`;
+        el.style.top = `${y}px`;
+
+        bodyEl.appendChild(el);
+        collectible = { el, x, y, color: collectibleColor };
+    }
+
+    function clearCollectible() {
+        if (collectible && collectible.el.parentNode) {
+            collectible.el.remove();
+        }
+        collectible = null;
+        collectibleColor = null;
+    }
+
+    const pauseMenu = document.getElementById('pauseMenu');
+    const btnContinue = document.getElementById('btnContinue');
+    const btnRestart = document.getElementById('btnRestart');
+    const btnQuit = document.getElementById('btnQuit');
+
+    function openPause() {
+        paused = true;
+        pauseMenu.classList.add('show');
+    }
+
+    function closePause() {
+        pauseMenu.classList.remove('show');
+        if (paused) {
+            paused = false;
+            if (!rafId) animate();
+        }
+    }
+
+    function restartGame() {
+        score = 0;
+        document.getElementById('scoreCounter').innerText = `Puntos: ${score}`;
+        clearCollectible();
+        spawnCollectible();
+        setDragonColor('purple');
+        neonRed = false;
+        document.querySelector('.neon-text').classList.remove('red', 'off');
+        closePause();
+    }
+
+    function quitGame() {
+        const finalMsg = document.getElementById('finalMessage');
+        finalMsg.textContent = 'Gracias por jugar';
+        finalMsg.classList.add('show');
+        pauseMenu.classList.remove('show');
+        paused = true;
+        setTimeout(() => {
+            try {
+                window.close();
+            } catch (err) {
+                console.warn('No se pudo cerrar la ventana automáticamente', err);
+            }
+        }, 1800);
+    }
+
+    btnContinue.addEventListener('click', closePause);
+    btnRestart.addEventListener('click', restartGame);
+    btnQuit.addEventListener('click', quitGame);
+
+    window.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            if (!paused) openPause();
+            else closePause();
+            return;
+        }
+
+        if (paused) return;
+
+        if (event.code === 'Space') {
+            event.preventDefault();
+            createFirework(target.x, target.y);
+        }
+        if (event.key === 'a' || event.key === 'A') {
+            neonEnabled = !neonEnabled;
+            const neon = document.querySelector('.neon-text');
+            if (neonEnabled) {
+                neon.classList.remove('off');
+            } else {
+                neon.classList.add('off');
+            }
+        }
+        if (event.key === 's' || event.key === 'S') {
+            neonRed = !neonRed;
+            const neon = document.querySelector('.neon-text');
+            if (neonRed) {
+                neon.classList.remove('off');
+                neon.classList.add('red');
+            } else {
+                neon.classList.remove('red');
+            }
+        }
+        if (event.key === 'w' || event.key === 'W') {
+            colorIndex = (colorIndex + 1) % colors.length;
+            const color = colors[colorIndex];
+            setDragonColor(color);
+            neonRed = false;
+            document.querySelector('.neon-text').classList.remove('red');
+        }
+    });
+
+    setDragonColor(colors[colorIndex]);
+
+    createDragon();
+    spawnCollectible();
+    animate();
+</script>
+</body>
+</html>
